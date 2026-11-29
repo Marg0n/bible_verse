@@ -558,7 +558,7 @@ describe('AuthService', () => {
     expect(redisClientMock.del).not.toHaveBeenCalled();
   });
 
-  //* Testing he user exists, so an OTP must be generated, stored in Redis, and emailed
+  //* Testing the user exists, so an OTP must be generated, stored in Redis, and emailed
   it('should send OTP successfully if user exists', async () => {
     const email = 'TEST@example.com';
     const normalizedEmail = 'test@example.com';
@@ -624,5 +624,40 @@ describe('AuthService', () => {
       success: true,
       message: 'If an account exists for this email, an OTP has been sent.',
     });
+  });
+
+  //* Testing Reject OTP requests during the resend cooldown
+  it('should reject OTP request if resend cooldown is active', async () => {
+    const email = 'TEST@example.com';
+    const normalizedEmail = 'test@example.com';
+
+    //? ARRANGE
+    const redisClientMock = {
+      exists: jest.fn().mockResolvedValue(1),
+      ttl: jest.fn().mockResolvedValue(42),
+      set: jest.fn(),
+      del: jest.fn(),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+
+    //? ACT & ASSERT
+    await expect(service.forgotPassword(email)).rejects.toThrow(
+      'Please wait 42 seconds before requesting another OTP.',
+    );
+
+    expect(redisClientMock.exists).toHaveBeenCalledWith(
+      `otp-cooldown:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.ttl).toHaveBeenCalledWith(
+      `otp-cooldown:${normalizedEmail}`,
+    );
+
+    //? These operations must never happen during an active cooldown.
+    expect(prismaMock.user.findUnique).not.toHaveBeenCalled();
+    expect(redisClientMock.set).not.toHaveBeenCalled();
+    expect(redisClientMock.del).not.toHaveBeenCalled();
+    expect(mailMock.sendOtpEmail).not.toHaveBeenCalled();
   });
 });
