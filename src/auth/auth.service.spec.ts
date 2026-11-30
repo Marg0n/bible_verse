@@ -660,4 +660,54 @@ describe('AuthService', () => {
     expect(redisClientMock.del).not.toHaveBeenCalled();
     expect(mailMock.sendOtpEmail).not.toHaveBeenCalled();
   });
+
+  //* Testing what happens when sending the OTP email fails
+  it('should not set resend cooldown if sending OTP email fails', async () => {
+    const email = 'TEST@example.com';
+    const normalizedEmail = 'test@example.com';
+
+    const user = {
+      id: 'user-123',
+      email: normalizedEmail,
+      password: 'hashed-password',
+      refreshToken: null,
+    };
+
+    const emailError = new Error('Email service unavailable');
+
+    //? ARRANGE
+    const redisClientMock = {
+      exists: jest.fn().mockResolvedValue(0),
+      ttl: jest.fn(),
+      set: jest.fn().mockResolvedValue('OK'),
+      del: jest.fn().mockResolvedValue(1),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+    prismaMock.user.findUnique.mockResolvedValue(user);
+    mailMock.sendOtpEmail.mockRejectedValue(emailError);
+
+    //? ACT & ASSERT
+    await expect(service.forgotPassword(email)).rejects.toThrow(
+      'Email service unavailable',
+    );
+
+    expect(redisClientMock.set).toHaveBeenCalledWith(
+      `otp:${normalizedEmail}`,
+      expect.stringMatching(/^\d{6}$/),
+      { EX: 300 },
+    );
+
+    expect(redisClientMock.del).toHaveBeenCalledWith(
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    expect(mailMock.sendOtpEmail).toHaveBeenCalledTimes(1);
+
+    expect(redisClientMock.set).not.toHaveBeenCalledWith(
+      `otp-cooldown:${normalizedEmail}`,
+      '1',
+      { EX: 60 },
+    );
+  });
 });
