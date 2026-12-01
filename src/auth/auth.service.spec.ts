@@ -719,14 +719,13 @@ describe('AuthService', () => {
 
     //? ARRANGE
     const redisClientMock = {
-      get: jest.fn().mockResolvedValue(otp),
-      getClient: jest.fn(),
-      exists: jest.fn(),
-      ttl: jest.fn(),
-      set: jest.fn(),
+      get: jest
+        .fn()
+        .mockResolvedValueOnce(null) //? OTP attempts key
+        .mockResolvedValueOnce(otp), //? Stored OTP key
+      incr: jest.fn().mockResolvedValue(1),
+      expire: jest.fn().mockResolvedValue(1),
       del: jest.fn().mockResolvedValue(1),
-      incr: jest.fn(),
-      expire: jest.fn(),
     };
 
     redisMock.getClient.mockReturnValue(redisClientMock);
@@ -735,13 +734,21 @@ describe('AuthService', () => {
     const result = await service.verifyOtp(email, otp);
 
     //? ASSERT
-    expect(redisMock.getClient).toHaveBeenCalled();
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      1,
+      `otp-attempts:${normalizedEmail}`,
+    );
 
-    expect(redisClientMock.get).toHaveBeenCalledWith(`otp:${normalizedEmail}`);
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      2,
+      `otp:${normalizedEmail}`,
+    );
 
     expect(redisClientMock.del).toHaveBeenCalledWith(
       `otp-attempts:${normalizedEmail}`,
     );
+
+    expect(redisClientMock.incr).not.toHaveBeenCalled();
 
     expect(result).toEqual({
       success: true,
