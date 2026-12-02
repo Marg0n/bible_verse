@@ -383,7 +383,12 @@ export class AuthService {
     //? Attempts check
     const redis = this.redisService.getClient();
 
-    const attempts = Number((await redis.get(`otp-attempts:${email}`)) ?? '0');
+    //? email normalization
+    const normalizedEmail = email.toLowerCase();
+
+    const attempts = Number(
+      (await redis.get(`otp-attempts:${normalizedEmail}`)) ?? '0',
+    );
 
     if (attempts >= this.OTP_MAX_ATTEMPTS) {
       throw new TooManyRequestsException(
@@ -392,10 +397,10 @@ export class AuthService {
     }
 
     //? OTP stored verification
-    const isValid = await this.verifyStoredOtp(email, otp);
+    const isValid = await this.verifyStoredOtp(normalizedEmail, otp);
 
     if (!isValid) {
-      const currentAttempts = await this.incrementOtpAttempts(email);
+      const currentAttempts = await this.incrementOtpAttempts(normalizedEmail);
 
       const remainingAttempts = this.OTP_MAX_ATTEMPTS - currentAttempts;
 
@@ -405,7 +410,7 @@ export class AuthService {
       });
     }
 
-    await this.clearOtpAttempts(email);
+    await this.clearOtpAttempts(normalizedEmail);
 
     return {
       success: true,
@@ -415,22 +420,25 @@ export class AuthService {
 
   //* Reset password
   async resetPassword(email: string, otp: string, newPassword: string) {
+    //? Normalize email
+    const normalizedEmail = email.toLowerCase();
+
     //? Awaiting for the OTP verification
-    await this.verifyOtp(email, otp);
+    await this.verifyOtp(normalizedEmail, otp);
 
     //? Hash password
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
     //? DB update
     await this.prisma.user.update({
-      where: { email },
+      where: { email: normalizedEmail },
       data: { password: hashedPassword },
     });
 
     //? Redis clear
     const redis = this.redisService.getClient();
 
-    await redis.del(`otp:${email}`);
+    await redis.del(`otp:${normalizedEmail}`);
 
     return {
       success: true,

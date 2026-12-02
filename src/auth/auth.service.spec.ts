@@ -710,4 +710,49 @@ describe('AuthService', () => {
       { EX: 60 },
     );
   });
+
+  //* Testing Verify a valid OTP successfully
+  it('should verify a valid OTP successfully', async () => {
+    const email = 'TEST@example.com';
+    const normalizedEmail = 'test@example.com';
+    const otp = '123456';
+
+    //? ARRANGE
+    const redisClientMock = {
+      get: jest
+        .fn()
+        .mockResolvedValueOnce(null) //? OTP attempts key
+        .mockResolvedValueOnce(otp), //? Stored OTP key
+      incr: jest.fn().mockResolvedValue(1),
+      expire: jest.fn().mockResolvedValue(1),
+      del: jest.fn().mockResolvedValue(1),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+
+    //? ACT
+    const result = await service.verifyOtp(email, otp);
+
+    //? ASSERT
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      1,
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      2,
+      `otp:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.del).toHaveBeenCalledWith(
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.incr).not.toHaveBeenCalled();
+
+    expect(result).toEqual({
+      success: true,
+      message: 'OTP verified',
+    });
+  });
 });
