@@ -833,4 +833,38 @@ describe('AuthService', () => {
 
     expect(redisClientMock.del).not.toHaveBeenCalled();
   });
+
+  //* Testing the third incorrect OTP attempt (Third attempt)
+  it('should reject the third incorrect OTP attempt', async () => {
+    const email = 'test@example.com';
+    const incorrectOtp = '111111';
+    const storedOtp = '123456';
+
+    //? ARRANGE
+    const redisClientMock = {
+      get: jest
+        .fn()
+        .mockResolvedValueOnce('2') //? Two previous failed attempts
+        .mockResolvedValueOnce(storedOtp), //? Actual stored OTP
+      incr: jest.fn().mockResolvedValue(3),
+      expire: jest.fn().mockResolvedValue(1),
+      del: jest.fn().mockResolvedValue(1),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+
+    //? ACT & ASSERT
+    await expect(service.verifyOtp(email, incorrectOtp)).rejects.toMatchObject({
+      response: {
+        message: 'Invalid or expired OTP',
+        remainingAttempts: 0,
+      },
+    });
+
+    expect(redisClientMock.incr).toHaveBeenCalledWith(`otp-attempts:${email}`);
+
+    expect(redisClientMock.expire).not.toHaveBeenCalled();
+
+    expect(redisClientMock.del).not.toHaveBeenCalled();
+  });
 });
