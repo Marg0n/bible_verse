@@ -898,4 +898,68 @@ describe('AuthService', () => {
     expect(redisClientMock.expire).not.toHaveBeenCalled();
     expect(redisClientMock.del).not.toHaveBeenCalled();
   });
+
+  //* Testing resetPassword() — successful password reset
+  it('should reset password successfully', async () => {
+    const email = 'TEST@example.com';
+    const normalizedEmail = 'test@example.com';
+    const otp = '123456';
+    const newPassword = 'NewPassword123';
+
+    //? ARRANGE
+    const redisClientMock = {
+      get: jest
+        .fn()
+        .mockResolvedValueOnce(null) //? No previous failed attempts
+        .mockResolvedValueOnce(otp), //? Stored OTP
+      del: jest.fn().mockResolvedValue(1),
+      incr: jest.fn(),
+      expire: jest.fn(),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+
+    prismaMock.user.update.mockResolvedValue({
+      id: 'user-123',
+      email: normalizedEmail,
+      password: 'new-hashed-password',
+      refreshToken: null,
+    });
+
+    //? ACT
+    const result = await service.resetPassword(email, otp, newPassword);
+
+    //? ASSERT
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      1,
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      2,
+      `otp:${normalizedEmail}`,
+    );
+
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { email: normalizedEmail },
+      data: {
+        password: expect.any(String),
+      },
+    });
+
+    expect(prismaMock.user.update.mock.calls[0][0].data.password).not.toBe(
+      newPassword,
+    );
+
+    expect(redisClientMock.del).toHaveBeenCalledWith(
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.del).toHaveBeenCalledWith(`otp:${normalizedEmail}`);
+
+    expect(result).toEqual({
+      success: true,
+      message: 'Password reset successful',
+    });
+  });
 });
