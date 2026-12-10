@@ -867,4 +867,35 @@ describe('AuthService', () => {
 
     expect(redisClientMock.del).not.toHaveBeenCalled();
   });
+
+  //* Testing to Reject OTP verification after maximum attempts
+  it('should reject OTP verification after maximum attempts', async () => {
+    const email = 'test@example.com';
+    const otp = '123456';
+
+    //? ARRANGE
+    const redisClientMock = {
+      get: jest.fn().mockResolvedValue('3'),
+      incr: jest.fn(),
+      expire: jest.fn(),
+      del: jest.fn(),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+
+    //? ACT & ASSERT
+    await expect(service.verifyOtp(email, otp)).rejects.toThrow(
+      'Too many OTP attempts. Please request a new OTP.',
+    );
+
+    //? Only the attempts key should be checked.
+    expect(redisClientMock.get).toHaveBeenCalledTimes(1);
+
+    expect(redisClientMock.get).toHaveBeenCalledWith(`otp-attempts:${email}`);
+
+    //? OTP verification must never happen.
+    expect(redisClientMock.incr).not.toHaveBeenCalled();
+    expect(redisClientMock.expire).not.toHaveBeenCalled();
+    expect(redisClientMock.del).not.toHaveBeenCalled();
+  });
 });
