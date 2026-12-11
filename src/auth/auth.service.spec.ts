@@ -962,4 +962,58 @@ describe('AuthService', () => {
       message: 'Password reset successful',
     });
   });
+
+  //* Testing resetPassword() — Reject password reset when the OTP is incorrect
+  it('should reject password reset if OTP is incorrect', async () => {
+    const email = 'TEST@example.com';
+    const normalizedEmail = 'test@example.com';
+    const incorrectOtp = '111111';
+    const storedOtp = '123456';
+    const newPassword = 'NewPassword123';
+
+    //? ARRANGE
+    const redisClientMock = {
+      get: jest
+        .fn()
+        .mockResolvedValueOnce(null) //? No previous failed attempts
+        .mockResolvedValueOnce(storedOtp), //? Actual stored OTP
+      incr: jest.fn().mockResolvedValue(1),
+      expire: jest.fn().mockResolvedValue(1),
+      del: jest.fn().mockResolvedValue(1),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+
+    //? ACT & ASSERT
+    await expect(
+      service.resetPassword(email, incorrectOtp, newPassword),
+    ).rejects.toMatchObject({
+      response: {
+        message: 'Invalid or expired OTP',
+        remainingAttempts: 2,
+      },
+    });
+
+    //? Email should be normalized before OTP verification.
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      1,
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      2,
+      `otp:${normalizedEmail}`,
+    );
+
+    //? Failed attempt should be recorded.
+    expect(redisClientMock.incr).toHaveBeenCalledWith(
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    //? Password must never be updated.
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+
+    //? Stored OTP must not be deleted.
+    expect(redisClientMock.del).not.toHaveBeenCalled();
+  });
 });
