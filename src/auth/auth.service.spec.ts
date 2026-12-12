@@ -1016,4 +1016,53 @@ describe('AuthService', () => {
     //? Stored OTP must not be deleted.
     expect(redisClientMock.del).not.toHaveBeenCalled();
   });
+
+  //* Testing Reject password reset when the OTP has expired or doesn't exist
+  it('should reject password reset if OTP has expired or does not exist', async () => {
+    const email = 'TEST@example.com';
+    const normalizedEmail = 'test@example.com';
+    const otp = '123456';
+    const newPassword = 'NewPassword123';
+
+    //? ARRANGE
+    const redisClientMock = {
+      get: jest
+        .fn()
+        .mockResolvedValueOnce(null) //? No previous failed attempts
+        .mockResolvedValueOnce(null), //? OTP does not exist in Redis
+      incr: jest.fn().mockResolvedValue(1),
+      expire: jest.fn().mockResolvedValue(1),
+      del: jest.fn().mockResolvedValue(1),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+
+    //? ACT & ASSERT
+    await expect(
+      service.resetPassword(email, otp, newPassword),
+    ).rejects.toMatchObject({
+      response: {
+        message: 'Invalid or expired OTP',
+        remainingAttempts: 2,
+      },
+    });
+
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      1,
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.get).toHaveBeenNthCalledWith(
+      2,
+      `otp:${normalizedEmail}`,
+    );
+
+    expect(redisClientMock.incr).toHaveBeenCalledWith(
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+
+    expect(redisClientMock.del).not.toHaveBeenCalled();
+  });
 });
