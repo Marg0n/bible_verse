@@ -1065,4 +1065,44 @@ describe('AuthService', () => {
 
     expect(redisClientMock.del).not.toHaveBeenCalled();
   });
+
+  //* Testing reject password reset after maximum OTP attempts
+  it('should reject password reset after maximum OTP attempts', async () => {
+    const email = 'TEST@example.com';
+    const normalizedEmail = 'test@example.com';
+    const otp = '123456';
+    const newPassword = 'NewPassword123';
+
+    //? ARRANGE
+    const redisClientMock = {
+      get: jest.fn().mockResolvedValue('3'),
+      incr: jest.fn(),
+      expire: jest.fn(),
+      del: jest.fn(),
+    };
+
+    redisMock.getClient.mockReturnValue(redisClientMock);
+
+    //? ACT & ASSERT
+    await expect(
+      service.resetPassword(email, otp, newPassword),
+    ).rejects.toThrow('Too many OTP attempts. Please request a new OTP.');
+
+    //? Email must be normalized.
+    expect(redisClientMock.get).toHaveBeenCalledWith(
+      `otp-attempts:${normalizedEmail}`,
+    );
+
+    //? Verification must stop before reading the OTP.
+    expect(redisClientMock.get).toHaveBeenCalledTimes(1);
+
+    //? Password must not be changed.
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+
+    //? Redis keys must not be deleted.
+    expect(redisClientMock.del).not.toHaveBeenCalled();
+
+    //? No additional attempts should be recorded.
+    expect(redisClientMock.incr).not.toHaveBeenCalled();
+  });
 });
