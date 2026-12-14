@@ -1105,4 +1105,31 @@ describe('AuthService', () => {
     //? No additional attempts should be recorded.
     expect(redisClientMock.incr).not.toHaveBeenCalled();
   });
+
+  //* Testing logout() successfully
+  it('should logout user successfully', async () => {
+    const userId = 'user-123';
+
+    //? ARRANGE
+    prismaMock.user.update.mockResolvedValue({
+      id: userId,
+      email: 'test@example.com',
+      password: 'hashed-password',
+      refreshToken: null,
+    });
+
+    //? ACT
+    const result = await service.logout(userId);
+
+    //? ASSERT
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { id: userId },
+      data: { refreshToken: null },
+    });
+
+    expect(result).toEqual({
+      success: true,
+      message: 'Logged out successfully',
+    });
+  });
 });
