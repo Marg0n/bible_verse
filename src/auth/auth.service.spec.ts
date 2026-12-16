@@ -9,7 +9,10 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -1131,5 +1134,20 @@ describe('AuthService', () => {
       success: true,
       message: 'Logged out successfully',
     });
+  });
+
+  //* Testing Handle Prisma P2003 error
+  it('should throw ServiceUnavailableException if logout fails with P2003', async () => {
+    const userId = 'user-123';
+
+    //? ARRANGE
+    prismaMock.user.update.mockRejectedValue({
+      code: 'P2003',
+    });
+
+    //? ACT & ASSERT
+    await expect(service.logout(userId)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 });
