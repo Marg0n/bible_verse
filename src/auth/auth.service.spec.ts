@@ -1150,4 +1150,18 @@ describe('AuthService', () => {
       ServiceUnavailableException,
     );
   });
+
+  //* Testing Unexpected database error
+  it('should rethrow unexpected errors during logout', async () => {
+    const userId = 'user-123';
+    const error = new Error('Database connection failed');
+
+    //? ARRANGE
+    prismaMock.user.update.mockRejectedValue(error);
+
+    //? ACT & ASSERT
+    await expect(service.logout(userId)).rejects.toThrow(
+      'Database connection failed',
+    );
+  });
 });
