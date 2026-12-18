@@ -167,6 +167,23 @@ describe('AuthService', () => {
     expect(jwtMock.signAsync).not.toHaveBeenCalled();
   });
 
+  //* Testing registration fails with prisma P2003 error
+  it('should throw ServiceUnavailableException if registration fails with P2003', async () => {
+    //? ARRANGE
+    prismaMock.user.findUnique.mockResolvedValue(null);
+
+    prismaMock.user.create.mockRejectedValue({
+      code: 'P2003',
+    });
+
+    //? ACT & ASSERT
+    await expect(
+      service.register('test@example.com', 'password123'),
+    ).rejects.toThrow(
+      new ServiceUnavailableException('Database connection lost'),
+    );
+  });
+
   //* Testing successful user login
   it('should login a user successfully', async () => {
     const email = 'LOGIN@mail.com';
