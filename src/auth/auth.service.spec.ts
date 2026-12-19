@@ -184,6 +184,21 @@ describe('AuthService', () => {
     );
   });
 
+  //* Testing if registration fails unexpectedly
+  it('should throw BadRequestException if registration fails unexpectedly', async () => {
+    //? ARRANGE
+    prismaMock.user.findUnique.mockResolvedValue(null);
+
+    prismaMock.user.create.mockRejectedValue(
+      new Error('Unexpected database error'),
+    );
+
+    //? ACT & ASSERT
+    await expect(
+      service.register('test@example.com', 'password123'),
+    ).rejects.toThrow(new BadRequestException('User Creation failed'));
+  });
+
   //* Testing successful user login
   it('should login a user successfully', async () => {
     const email = 'LOGIN@mail.com';
