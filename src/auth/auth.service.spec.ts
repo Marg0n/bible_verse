@@ -303,6 +303,21 @@ describe('AuthService', () => {
     expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 
+  //* Testing P2003 error during login
+  it('should throw ServiceUnavailableException if login fails with P2003', async () => {
+    //? ARRANGE
+    prismaMock.user.findUnique.mockRejectedValue({
+      code: 'P2003',
+    });
+
+    //? ACT & ASSERT
+    await expect(
+      service.login('test@example.com', 'password123'),
+    ).rejects.toThrow(
+      new ServiceUnavailableException('Database connection lost'),
+    );
+  });
+
   //* Testing the successful refresh-token test
   it('should refresh access and refresh tokens successfully', async () => {
     const refreshToken = 'valid-refresh-token';
