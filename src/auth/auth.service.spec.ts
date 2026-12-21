@@ -318,6 +318,19 @@ describe('AuthService', () => {
     );
   });
 
+  //* Testing Unexpected error during login
+  it('should throw BadRequestException if login fails unexpectedly', async () => {
+    //? ARRANGE
+    prismaMock.user.findUnique.mockRejectedValue(
+      new Error('Unexpected database error'),
+    );
+
+    //? ACT & ASSERT
+    await expect(
+      service.login('test@example.com', 'password123'),
+    ).rejects.toThrow(new BadRequestException('User Login failed'));
+  });
+
   //* Testing the successful refresh-token test
   it('should refresh access and refresh tokens successfully', async () => {
     const refreshToken = 'valid-refresh-token';
