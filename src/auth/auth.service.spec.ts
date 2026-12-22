@@ -9,7 +9,10 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -164,6 +167,38 @@ describe('AuthService', () => {
     expect(jwtMock.signAsync).not.toHaveBeenCalled();
   });
 
+  //* Testing registration fails with prisma P2003 error
+  it('should throw ServiceUnavailableException if registration fails with P2003', async () => {
+    //? ARRANGE
+    prismaMock.user.findUnique.mockResolvedValue(null);
+
+    prismaMock.user.create.mockRejectedValue({
+      code: 'P2003',
+    });
+
+    //? ACT & ASSERT
+    await expect(
+      service.register('test@example.com', 'password123'),
+    ).rejects.toThrow(
+      new ServiceUnavailableException('Database connection lost'),
+    );
+  });
+
+  //* Testing if registration fails unexpectedly
+  it('should throw BadRequestException if registration fails unexpectedly', async () => {
+    //? ARRANGE
+    prismaMock.user.findUnique.mockResolvedValue(null);
+
+    prismaMock.user.create.mockRejectedValue(
+      new Error('Unexpected database error'),
+    );
+
+    //? ACT & ASSERT
+    await expect(
+      service.register('test@example.com', 'password123'),
+    ).rejects.toThrow(new BadRequestException('User Creation failed'));
+  });
+
   //* Testing successful user login
   it('should login a user successfully', async () => {
     const email = 'LOGIN@mail.com';
@@ -266,6 +301,34 @@ describe('AuthService', () => {
 
     //? No database update
     expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  //* Testing P2003 error during login
+  it('should throw ServiceUnavailableException if login fails with P2003', async () => {
+    //? ARRANGE
+    prismaMock.user.findUnique.mockRejectedValue({
+      code: 'P2003',
+    });
+
+    //? ACT & ASSERT
+    await expect(
+      service.login('test@example.com', 'password123'),
+    ).rejects.toThrow(
+      new ServiceUnavailableException('Database connection lost'),
+    );
+  });
+
+  //* Testing Unexpected error during login
+  it('should throw BadRequestException if login fails unexpectedly', async () => {
+    //? ARRANGE
+    prismaMock.user.findUnique.mockRejectedValue(
+      new Error('Unexpected database error'),
+    );
+
+    //? ACT & ASSERT
+    await expect(
+      service.login('test@example.com', 'password123'),
+    ).rejects.toThrow(new BadRequestException('User Login failed'));
   });
 
   //* Testing the successful refresh-token test
@@ -1131,5 +1194,34 @@ describe('AuthService', () => {
       success: true,
       message: 'Logged out successfully',
     });
+  });
+
+  //* Testing Handle Prisma P2003 error
+  it('should throw ServiceUnavailableException if logout fails with P2003', async () => {
+    const userId = 'user-123';
+
+    //? ARRANGE
+    prismaMock.user.update.mockRejectedValue({
+      code: 'P2003',
+    });
+
+    //? ACT & ASSERT
+    await expect(service.logout(userId)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+
+  //* Testing Unexpected database error
+  it('should rethrow unexpected errors during logout', async () => {
+    const userId = 'user-123';
+    const error = new Error('Database connection failed');
+
+    //? ARRANGE
+    prismaMock.user.update.mockRejectedValue(error);
+
+    //? ACT & ASSERT
+    await expect(service.logout(userId)).rejects.toThrow(
+      'Database connection failed',
+    );
   });
 });
